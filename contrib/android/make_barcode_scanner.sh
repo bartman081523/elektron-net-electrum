@@ -44,6 +44,26 @@ fi
 
 info "Building BarcodeScannerView and deps for architecture: $TARGET_ARCH"
 
+# Maven Central answers a burst of dependency requests with HTTP 429 and Gradle
+# turns that into "Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin".
+# It is a rate limit, not a broken dependency: the next attempt gets through.
+# This was observed on the CI runner three attempts in a row on 2026-12-11.
+gradle_retry() {
+    local attempt rc
+    for attempt in 1 2 3 4; do
+        # Capture the status directly: after `if cmd; then ...; fi` with no
+        # branch taken, $? is 0, so reading it after the fi would lose the code.
+        ./gradlew "$@" && return 0
+        rc=$?
+        echo "gradlew failed with exit $rc (attempt $attempt of 4)"
+        if [[ $attempt == 4 ]]; then
+            return "$rc"
+        fi
+        # A rate limit needs a pause that grows; a real error fails just as fast.
+        sleep $((attempt * 30))
+    done
+}
+
 # check if directories exist, create them if not
 if [ ! -d "$CACHEDIR/aars" ]; then
     mkdir -p "$CACHEDIR/aars"
@@ -71,7 +91,7 @@ else
     # Set local.properties to use SDK of docker container
     echo "sdk.dir=${ANDROID_SDK_HOME}" > local.properties
     # gradlew will install a specific NDK version required by zxing-cpp
-    ./gradlew :zxingcpp:assembleRelease -Pandroid.injected.build.abi="$TARGET_ARCH"
+    gradle_retry :zxingcpp:assembleRelease -Pandroid.injected.build.abi="$TARGET_ARCH"
 
     # Copy the built AAR to cache directory
     ZXING_AAR_SOURCE="$ZXING_CPP_DIR/wrappers/aar/zxingcpp/build/outputs/aar/zxingcpp-release.aar"
@@ -100,7 +120,7 @@ else
     chmod +x gradlew
 
     echo "sdk.dir=${ANDROID_SDK_HOME}" > local.properties
-    ./gradlew :cameraview:assembleRelease
+    gradle_retry :cameraview:assembleRelease
 
     CAMERA_AAR_SOURCE="$CAMERA_VIEW_DIR/cameraview/build/outputs/aar/cameraview-release.aar"
     CAMERA_AAR_DEST_GENERIC="$CACHEDIR/aars/CameraView.aar"
@@ -127,7 +147,7 @@ else
     chmod +x gradlew
 
     echo "sdk.dir=${ANDROID_SDK_HOME}" > local.properties
-    ./gradlew :barcodescannerview:assembleRelease
+    gradle_retry :barcodescannerview:assembleRelease
 
     BARCODE_AAR_SOURCE="$BARCODE_SCANNER_VIEW_DIR/barcodescannerview/build/outputs/aar/barcodescannerview-release.aar"
     BARCODE_AAR_DEST_GENERIC="$CACHEDIR/aars/BarcodeScannerView.aar"
