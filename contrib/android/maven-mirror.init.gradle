@@ -1,0 +1,52 @@
+// Redirect Maven Central to a mirror, but only when the environment asks for it.
+//
+// `contrib/android/make_barcode_scanner.sh` clones three third-party Android
+// projects (zxing-cpp, CameraView, BarcodeScannerView) and builds their AARs.
+// Their build files name `mavenCentral()`, which resolves against
+// repo.maven.apache.org. A shared CI runner gets HTTP 429 from that host and
+// Gradle turns the rate limit into "Could not resolve
+// org.jetbrains.kotlin:kotlin-gradle-plugin" — measured on 2026-12-11, run
+// 48847557686: all three attempts failed, every attempt on a burst of 429s.
+//
+// A retry loop alone does not survive an IP-bound limit (four attempts in the
+// mobile repositories failed the same way), so the run needs a different host.
+// An init script is the way to do that without editing code we do not own: the
+// clones stay pristine, and a local build is untouched because the variable is
+// unset there.
+//
+// Usage (done by the workflow and by the script):
+//   export ELEKTRON_MAVEN_CENTRAL_MIRROR=https://maven-central.storage-download.googleapis.com/maven2
+//   ./gradlew --init-script <this file> :module:assembleRelease
+//
+// Unset variable = no rewrite at all, so `--offline` and the local cache keep
+// working exactly as before.
+
+def mirror = System.getenv('ELEKTRON_MAVEN_CENTRAL_MIRROR')
+
+if (mirror) {
+    // The two hosts Maven Central answers on. `repo1.maven.org` is the old name
+    // and still appears in older build files.
+    def central = ['repo.maven.apache.org', 'repo1.maven.org']
+
+    def rewrite = { repositories ->
+        repositories.withType(MavenArtifactRepository).configureEach { repository ->
+            def url = repository.url.toString()
+            if (central.any { url.contains(it) }) {
+                repository.url = mirror
+            }
+        }
+    }
+
+    // Plugin resolution and dependency repositories are declared in different
+    // places: settings (pluginManagement, dependencyResolutionManagement) and
+    // each project (buildscript, repositories). All four are covered.
+    beforeSettings { settings ->
+        rewrite(settings.pluginManagement.repositories)
+        rewrite(settings.dependencyResolutionManagement.repositories)
+    }
+
+    allprojects { project ->
+        rewrite(project.buildscript.repositories)
+        rewrite(project.repositories)
+    }
+}
