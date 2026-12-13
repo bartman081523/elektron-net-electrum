@@ -92,6 +92,12 @@ jobs:
       - name: Maven mirror contract
         run: python3 -I contrib/android/test-maven-mirror.py
 
+      # The first release shipped a debug-signed APK because this job built
+      # 'debug' unconditionally. Pin the tag/build-mode/certificate contract
+      # before spending 90 minutes on a build.
+      - name: Release signing contract
+        run: python3 -I contrib/android/test-release-signing.py
+
       # GitHub guarantees 14 GB of free space, but we can delete some things for more space.
       - name: Free disk space
         run: |
@@ -131,6 +137,32 @@ jobs:
           # downloads (p4a's downloader has no timeout of its own).
           key: android-buildozer-${{ env.APK_ARCH }}-v3
 
+      - name: Prepare signing
+        # Only a tag ships a product APK. Branch builds and the nightly stay on
+        # the public debug key so the build is cheap and needs no secret.
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ELEKTRON_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ELEKTRON_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ELEKTRON_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ELEKTRON_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS; do
+            if [[ -z ${!name} ]]; then
+              echo "::error::The repository secret for $name is missing. A tag build is only signed with the release key; use a branch build for test APKs."
+              exit 1
+            fi
+          done
+          # build.sh mounts this exact path as ~/.keystore inside the container.
+          echo "$KEYSTORE_BASE64" | base64 -d > "$HOME/.keystore"
+          chmod 600 "$HOME/.keystore"
+          {
+            echo "P4A_RELEASE_KEYSTORE=$HOME/.keystore"
+            echo "P4A_RELEASE_KEYALIAS=$KEY_ALIAS"
+            echo "ELEKTRON_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ELEKTRON_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } >> "$GITHUB_ENV"
+
       - name: Build APK (debug)
         # elektron fork: p4a's downloader has no timeout, so a stalled recipe
         # download wedges the whole job (observed: pycryptodomex, pyqt_builder).
@@ -143,6 +175,11 @@ jobs:
         # gives the final attempt room to carry a cold build over the line;
         # branch-scope of actions/cache means a dispatch on a branch without
         # its own saved cache is the usual way this cold path gets hit.
+        #
+        # A tag builds 'release' instead of 'debug': the product APK has to be
+        # signed with the release key, not the public debug keystore that is
+        # checked into contrib/android/.
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -157,6 +194,46 @@ jobs:
           done
           echo "all 3 build attempts failed"
           exit 1
+
+      - name: Build APK (release, signed)
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "::group::Release build attempt ${attempt}"
+            if timeout 90m ./contrib/android/build.sh qml "$APK_ARCH" release "$ELEKTRON_KEYSTORE_PASSWORD"; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            echo "::endgroup::"
+            echo "attempt ${attempt} failed - removing orphaned build containers"
+            docker rm -f $(docker ps -q) > /dev/null 2>&1 || true
+          done
+          echo "all 3 release build attempts failed"
+          exit 1
+
+      - name: Check the signing certificate
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          EXPECTED_CERT_SHA256: ${{ secrets.ELEKTRON_RELEASE_CERT_SHA256 }}
+        run: |
+          apksigner=$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          [[ -n $apksigner ]] || { echo "::error::apksigner not found"; exit 1; }
+          : > "$RUNNER_TEMP/certs.txt"
+          shopt -s nullglob
+          apks=("$PWD"/dist/*.apk)
+          (( ${#apks[@]} )) || { echo "::error::no APK in dist/"; exit 1; }
+          for apk in "${apks[@]}"; do
+            "$apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/verify.txt"
+            cert=$(sed -n 's/^.*[Ss]igner.*certificate SHA-256 digest: *//p' "$RUNNER_TEMP/verify.txt" | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+            echo "$(basename "$apk"): $cert"
+            [[ -n $cert ]] || { cat "$RUNNER_TEMP/verify.txt"; echo "::error::No signing certificate found in $apk"; exit 1; }
+            if [[ -n $EXPECTED_CERT_SHA256 && $cert != "$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')" ]]; then
+              echo "::error::$apk certificate $cert does not match ELEKTRON_RELEASE_CERT_SHA256"; exit 1
+            fi
+            echo "$cert" >> "$RUNNER_TEMP/certs.txt"
+          done
+          echo "CERT_SHA256=$(sort -u "$RUNNER_TEMP/certs.txt" | head -1)" >> "$GITHUB_ENV"
 
       - name: List output
         run: ls -lah dist/

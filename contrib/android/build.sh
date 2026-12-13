@@ -64,8 +64,12 @@ fi
 
 DOCKER_RUN_FLAGS=""
 if [[ "$3" == "release" ]] ; then
-    info "'release' mode selected. mounting ~/.keystore inside container."
-    DOCKER_RUN_FLAGS="-v $HOME/.keystore:/home/user/.keystore"
+    # The keystore path is configurable so CI can keep it in $RUNNER_TEMP
+    # instead of a developer's home directory.
+    KEYSTORE="${P4A_RELEASE_KEYSTORE:-$HOME/.keystore}"
+    [[ -f "$KEYSTORE" ]] || fail "'release' mode needs a keystore at $KEYSTORE"
+    info "'release' mode selected. mounting $KEYSTORE inside container."
+    DOCKER_RUN_FLAGS="-v $KEYSTORE:/home/user/.keystore"
 fi
 if sh -c ": >/dev/tty" >/dev/null 2>/dev/null; then
     info "/dev/tty is available and usable"
