@@ -14,7 +14,7 @@ Two things have to hold, and both were broken once already:
 1. A retry loop alone is not enough. Measured on run 48847557686 (2026-12-11):
    three attempts, every one failed on a burst of 429s for protobuf-java,
    dagger, slf4j, asm, jdom2 and others. The limit is bound to the runner's IP,
-   so waiting does not help — the run needs a different host.
+   so waiting does not help - the run needs a different host.
 2. The mirror may only take effect when the environment asks for it. Rewriting
    `mavenCentral()` unconditionally changes the cache identity of every
    artifact and breaks `--offline`; that was measured in the mobile

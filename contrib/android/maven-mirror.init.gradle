@@ -5,7 +5,7 @@
 // Their build files name `mavenCentral()`, which resolves against
 // repo.maven.apache.org. A shared CI runner gets HTTP 429 from that host and
 // Gradle turns the rate limit into "Could not resolve
-// org.jetbrains.kotlin:kotlin-gradle-plugin" — measured on 2026-12-11, run
+// org.jetbrains.kotlin:kotlin-gradle-plugin" - measured on 2026-12-11, run
 // 48847557686: all three attempts failed, every attempt on a burst of 429s.
 //
 // A retry loop alone does not survive an IP-bound limit (four attempts in the

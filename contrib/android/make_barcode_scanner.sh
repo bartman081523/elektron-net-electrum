@@ -46,7 +46,7 @@ info "Building BarcodeScannerView and deps for architecture: $TARGET_ARCH"
 
 # Maven Central answers a burst of dependency requests with HTTP 429 and Gradle
 # turns that into "Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin".
-# It is a rate limit, not a broken dependency — but a retry loop alone does not
+# It is a rate limit, not a broken dependency - but a retry loop alone does not
 # survive it: measured on run 48847557686 (2026-12-11), all three attempts failed
 # on a burst of 429s for protobuf-java, dagger, slf4j, asm and others. The limit
 # is bound to the runner's IP, so waiting does not help; the run needs a
