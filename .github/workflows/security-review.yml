@@ -14,7 +14,7 @@ permissions:
 #  pull-requests: write   # required for the script to post review comments via GITHUB_TOKEN
 
 concurrency:
-  group: security-review-pr-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
+  group: security-review-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
