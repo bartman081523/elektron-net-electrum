@@ -129,6 +129,21 @@ def main():
             "the certificate is checked before upload",
             "apksigner" in run and "ELEKTRON_RELEASE_CERT_SHA256" in str(cert_step.get("env")),
         )
+        # apksigner only exists inside the builder image: the runner has no
+        # ANDROID_HOME and no /usr/local/lib/android/sdk, so looking there
+        # fails with "apksigner not found" right after a successful signed
+        # build. The tool has to be reached through the image that made it.
+        check(
+            "the certificate check finds apksigner in the builder image",
+            "electrum-android-builder-img" in run,
+            "the runner has no ANDROID_HOME; apksigner lives at "
+            "/opt/android/android-sdk inside the builder image",
+        )
+        check(
+            "the certificate check does not probe the host SDK",
+            "${ANDROID_HOME:-" not in run,
+            "that path does not exist on the runner",
+        )
         check(
             "a wrong certificate fails the job",
             "::error::" in run and "exit 1" in run,

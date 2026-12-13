@@ -217,14 +217,35 @@ jobs:
         env:
           EXPECTED_CERT_SHA256: ${{ secrets.ELEKTRON_RELEASE_CERT_SHA256 }}
         run: |
-          apksigner=$(ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
-          [[ -n $apksigner ]] || { echo "::error::apksigner not found"; exit 1; }
+          # apksigner lives in the builder image, not on the runner: the SDK
+          # is at /opt/android/android-sdk inside electrum-android-builder-img
+          # and ANDROID_HOME is unset on the host. The first version of this
+          # step looked at $ANDROID_HOME and failed with "apksigner not found"
+          # even though the release build had just signed the APK.
+          if ! docker image inspect electrum-android-builder-img > /dev/null 2>&1; then
+            echo "::error::the builder image is gone; it is built earlier in this job"
+            exit 1
+          fi
+          apksigner=$(docker run --rm --entrypoint sh electrum-android-builder-img \
+            -c 'ls /opt/android/android-sdk/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1' 2>/dev/null)
+          if [[ -z $apksigner ]]; then
+            echo "::error::no apksigner inside electrum-android-builder-img; expected one under /opt/android/android-sdk/build-tools"
+            docker run --rm --entrypoint sh electrum-android-builder-img \
+              -c 'ls -d /opt/android/android-sdk/build-tools/* 2>&1' || true
+            exit 1
+          fi
+          echo "using $apksigner from the builder image"
           : > "$RUNNER_TEMP/certs.txt"
           shopt -s nullglob
           apks=("$PWD"/dist/*.apk)
           (( ${#apks[@]} )) || { echo "::error::no APK in dist/"; exit 1; }
           for apk in "${apks[@]}"; do
-            "$apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/verify.txt"
+            if ! docker run --rm -v "$PWD/dist:/dist:ro" --entrypoint sh electrum-android-builder-img \
+                 -c "$apksigner verify --verbose --print-certs /dist/$(basename "$apk")" > "$RUNNER_TEMP/verify.txt" 2>&1; then
+              cat "$RUNNER_TEMP/verify.txt"
+              echo "::error::apksigner could not read $(basename "$apk")"
+              exit 1
+            fi
             cert=$(sed -n 's/^.*[Ss]igner.*certificate SHA-256 digest: *//p' "$RUNNER_TEMP/verify.txt" | head -1 | tr -d ':' | tr 'A-F' 'a-f')
             echo "$(basename "$apk"): $cert"
             [[ -n $cert ]] || { cat "$RUNNER_TEMP/verify.txt"; echo "::error::No signing certificate found in $apk"; exit 1; }
