@@ -24,10 +24,16 @@ WORKFLOW_DIR = pathlib.Path(__file__).resolve().parent.parent / ".github" / "wor
 
 # Workflows that must react to a push on the default branch. These carry the
 # test suites; if they do not fire, a broken merge is invisible.
-MUST_RUN_ON_PUSH = ("tests.yml", "regtest.yml", "locale.yml")
+MUST_RUN_ON_PUSH = ("tests.yml", "regtest.yml")
 
 # Workflows that are release-only and legitimately push-triggered by tags.
 TAG_ONLY_ALLOWED = ("builds.yml", "submodules.yml")
+
+# Workflows that need a credential this fork does not have. A push trigger can
+# only produce a red run, so they must stay manual.
+MANUAL_ONLY = {
+    "locale.yml": "pushes strings to the upstream Crowdin project, needs CROWDIN_API_KEY",
+}
 
 results = []
 
@@ -165,6 +171,19 @@ def main():
             f"{name} stays release-only (tags, no branch filter)",
             branch_filter(push) is None and bool(tag_filter(push)),
             f"branches={branch_filter(push)} tags={tag_filter(push)}",
+        )
+
+    # A workflow that needs a credential this fork does not hold must not be
+    # push-triggered: every push would paint the branch red for a missing
+    # secret, which trains people to ignore red.
+    for name, why in MANUAL_ONLY.items():
+        if name not in docs:
+            continue
+        cfg = triggers(docs[name])
+        check(
+            f"{name} stays manual ({why})",
+            "push" not in cfg and "workflow_dispatch" in cfg,
+            f"triggers={sorted(cfg)}",
         )
 
     # The default branch must be discoverable, otherwise the whole check is

@@ -1,8 +1,11 @@
 name: locale
 
 on:
-  push:
-    branches: [main]
+  # Manual only. This job pushes the source strings to the upstream Crowdin
+  # project and needs CROWDIN_API_KEY, a credential that belongs to the
+  # spesmilo translation account. In this fork the secret is absent, so a push
+  # trigger can only ever produce a red run. Dispatch it by hand if a key is
+  # ever added.
   workflow_dispatch:
 
 permissions:
