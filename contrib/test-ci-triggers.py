@@ -33,6 +33,7 @@ TAG_ONLY_ALLOWED = ("builds.yml", "submodules.yml")
 # only produce a red run, so they must stay manual.
 MANUAL_ONLY = {
     "locale.yml": "pushes strings to the upstream Crowdin project, needs CROWDIN_API_KEY",
+    "security-review.yml": "runs Claude Code, needs CLAUDE_CODE_OAUTH_TOKEN",
 }
 
 results = []

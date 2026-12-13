@@ -1,7 +1,10 @@
 name: security-review
 
 on:
-  pull_request_target:
+  # Manual only. The job runs Claude Code with CLAUDE_CODE_OAUTH_TOKEN, a
+  # credential this fork does not hold, and every pull_request_target run
+  # ended in startup_failure before any job. Dispatch it by hand once a token
+  # exists under Settings -> Secrets and variables -> Actions.
   workflow_dispatch:
     inputs:
       pr_number:
