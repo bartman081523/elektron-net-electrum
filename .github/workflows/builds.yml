@@ -270,6 +270,19 @@ jobs:
       - name: List release assets
         run: ls -lah release-assets/
 
+      # Every other fork publishes a checksum file next to its binaries; this
+      # workflow did not, so the first release (v4.0.4-e1) shipped seven files
+      # and nothing to verify them against. Sums are written from the assembled
+      # release-assets directory, so the names in the file are the names a
+      # downloader sees.
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd release-assets
+          ls -l
+          sha256sum ./* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Determine prerelease flag
         id: relflag
         run: |
@@ -284,6 +297,8 @@ jobs:
         with:
           name: "Elektron Electrum ${{ github.ref_name }}"
           prerelease: ${{ steps.relflag.outputs.prerelease }}
-          files: release-assets/*
+          files: |
+            release-assets/*
+            release-assets/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
