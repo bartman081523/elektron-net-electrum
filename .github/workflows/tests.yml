@@ -2,14 +2,14 @@ name: tests
 
 on:
   push:
-    branches: [master]
+    branches: [main]
     tags: ['*']
   pull_request:
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -52,6 +52,23 @@ jobs:
           python-version: "3.10"
       - name: Run ban_unicode
         run: ./contrib/ban_unicode.py
+
+  ci-triggers:
+    name: "contract: CI triggers cover the default branch"
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+        with:
+          python-version: "3.10"
+      - name: Install PyYAML
+        run: pip install "PyYAML==6.0.3"
+      - name: Check workflow triggers
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 contrib/test-ci-triggers.py
 
   # unittests using the 'latest' runtime python-dependencies
   unittests:
