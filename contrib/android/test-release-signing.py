@@ -196,6 +196,35 @@ def main():
         'P4A_RELEASE_KEYALIAS=electrum' not in make_apk,
     )
 
+    # The release job assembles every platform's artifact into one directory
+    # and checksums it. `sha256sum ./*` dies on the first directory it meets,
+    # and the Android tarball job leaves one behind - so v4.0.4-e4 had five
+    # green builds and no release.
+    release_steps = doc["jobs"]["release"]["steps"]
+    checksum_step = step_by_name(release_steps, "Checksums")
+    if checksum_step is None:
+        check("the release job writes a checksum file", False, "no Checksums step")
+    else:
+        run = code_only(checksum_step.get("run") or "")
+        check(
+            "the checksum step does not glob blindly",
+            'sha256sum ./*' not in run,
+            "`./*` includes directories; the artifact set contains one",
+        )
+        check(
+            "the checksum step selects regular files",
+            "-type f" in run,
+        )
+        check(
+            "the checksum step refuses an empty asset set",
+            "no release assets to checksum" in run,
+            "an empty SHA256SUMS.txt looks verifiable and verifies nothing",
+        )
+        check(
+            "the checksum file is proven to cover every asset",
+            "does not cover every asset" in run,
+        )
+
     return report()
 
 

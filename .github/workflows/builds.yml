@@ -378,8 +378,24 @@ jobs:
           set -euo pipefail
           cd release-assets
           ls -l
-          sha256sum ./* > SHA256SUMS.txt
+          # `sha256sum ./*` dies on the first directory it meets, and the
+          # artifact set contains one ("electrum", from the source tarball
+          # job). The release job then fails after every build succeeded -
+          # which is how v4.0.4-e4 ended: five green builds, no release.
+          shopt -s nullglob
+          files=()
+          while IFS= read -r -d '' f; do files+=("$f"); done \
+            < <(find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -print0 | sort -z)
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::no release assets to checksum"
+            exit 1
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          # A checksum file that lists nothing is worse than none: it looks
+          # verifiable and verifies nothing.
+          (( $(wc -l < SHA256SUMS.txt) == ${#files[@]} )) \
+            || { echo "::error::SHA256SUMS.txt does not cover every asset"; exit 1; }
 
       - name: Determine prerelease flag
         id: relflag
