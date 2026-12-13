@@ -14,7 +14,7 @@ permissions:
 #  pull-requests: write   # required for the script to post review comments via GITHUB_TOKEN
 
 concurrency:
-  group: security-review-pr-${{ github.event.pull_request.number || inputs.pr_number }}
+  group: security-review-pr-${{ github.event.pull_request.number || github.event.inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
@@ -58,7 +58,7 @@ jobs:
       - name: Checkout PR head
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
-          ref: refs/pull/${{ github.event.pull_request.number || inputs.pr_number }}/head
+          ref: refs/pull/${{ github.event.pull_request.number || github.event.inputs.pr_number }}/head
           fetch-depth: 0
 
       - name: Setup Node
@@ -107,7 +107,7 @@ jobs:
 
       - name: Run Claude Code security review
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
           BASE_BRANCH: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
           # needs to be set in the GitHub repository settings
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
