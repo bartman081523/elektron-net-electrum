@@ -70,6 +70,13 @@ if [[ "$3" == "release" ]] ; then
     [[ -f "$KEYSTORE" ]] || fail "'release' mode needs a keystore at $KEYSTORE"
     info "'release' mode selected. mounting $KEYSTORE inside container."
     DOCKER_RUN_FLAGS="-v $KEYSTORE:/home/user/.keystore"
+    # The alias has to cross the container boundary explicitly. A host-side
+    # export is invisible to `docker run`, so make_apk.sh fell back to its
+    # default alias and the signing step died with "No key with alias
+    # 'electrum' found" - after a 40 minute build.
+    if [[ -n "${P4A_RELEASE_KEYALIAS:-}" ]]; then
+        DOCKER_RUN_FLAGS="$DOCKER_RUN_FLAGS -e P4A_RELEASE_KEYALIAS=$P4A_RELEASE_KEYALIAS"
+    fi
 fi
 if sh -c ": >/dev/tty" >/dev/null 2>/dev/null; then
     info "/dev/tty is available and usable"

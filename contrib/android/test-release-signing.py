@@ -159,6 +159,16 @@ def main():
         "build.sh refuses release mode without a keystore",
         "needs a keystore" in build_sh,
     )
+    # `docker run` starts from the image's environment, not the host's. The
+    # alias was exported on the host, so make_apk.sh inside the container fell
+    # back to its default "electrum" and the signing step died with
+    # "No key with alias 'electrum' found in keystore" - after a 40 minute
+    # build. Only a -e flag carries it across.
+    check(
+        "build.sh passes the alias into the container",
+        "-e P4A_RELEASE_KEYALIAS" in build_sh,
+        "a host-side export is invisible to `docker run`; pass it with -e",
+    )
 
     make_apk = code_only(MAKE_APK.read_text(encoding="utf-8"))
     check(
