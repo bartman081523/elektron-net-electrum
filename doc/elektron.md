@@ -284,17 +284,16 @@ Android, AppImage, source tarball) to one GitHub Release per tag.
   already hosts `electrs`/`mempool`/etc. and would be the natural place
   to add it), not something fixable from the wallet side -- the wallet
   side is just the one-line dict entry above, once such a node exists.
-- **Testnet/regtest/signet chain parameters:** only `BitcoinMainnet` has
-  been forked so far; `BitcoinTestnet` and friends still carry real Bitcoin
-  testnet parameters. Selecting `--testnet` today produces a client that
-  behaves like genuine Bitcoin testnet Electrum, not an Elektron Net
-  testnet client. When they are forked, the Bech32 HRP is `tbe` for Testnet,
-  Testnet4 and Signet and `rbe` for regtest (not Bitcoin's `tb` and `bcrt`),
-  with `BOLT11_HRP` equal to it (`lntbe`, `lnrbe`); see `elektron-net`'s
-  `doc-elektron/CHANGELOG-bech32-hrp.md`. The HRPs of the test network
-  classes in `electrum/constants.py` are not changed before the rest of
-  their parameters (genesis hash, ports, servers) are, so that no class
-  mixes Bitcoin testnet parameters with Elektron Net addresses.
+- **Elektron testnet:** `--testnet` selects the Elektron testnet3 chain
+  (genesis `00000078233832d6ba39d7693ad96e9e6a8bc869a5f49cfaf4760f2c73c73e4f`,
+  Bech32 `tbe`, BOLT11 `lntbe`). No public Electrum server or trustworthy
+  checkpoint list has been established here; use `--server HOST:PORT:PROTOCOL`
+  with a server you control or trust. The separate `elektron-testnet` data folder
+  prevents accidental reuse of Bitcoin testnet wallets, headers and peers.
+  The old Bitcoin testnet mode remains accessible with `--bitcoin-testnet`.
+  Testnet4, Signet and Regtest remain Bitcoin networks pending a separate port.
+  Testnet header difficulty verification remains as in upstream Electrum; this
+  change does not add independent testnet proof-of-work validation.
 - **Checkpoints:** `chains/mainnet/checkpoints.json` is empty. Electrum
   works correctly without checkpoints (full header sync instead of
   jump-starting from a trusted point); populating it with real Elektron Net

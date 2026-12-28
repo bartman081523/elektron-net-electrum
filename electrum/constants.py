@@ -263,6 +263,33 @@ class BitcoinTestnet(AbstractNet):
     ]
 
 
+    @classmethod
+    def cli_flag(cls) -> str:
+        # Preserve the old Bitcoin network under an explicit compatibility flag.
+        return "bitcoin-testnet" if cls is BitcoinTestnet else cls.NET_NAME
+
+    @classmethod
+    def config_key(cls) -> str:
+        return cls.cli_flag()
+
+
+class ElektronTestnet(BitcoinTestnet):
+
+    # Separate storage from existing Bitcoin testnet wallets and headers.
+    NET_NAME = "elektron-testnet"
+    GENESIS = "00000078233832d6ba39d7693ad96e9e6a8bc869a5f49cfaf4760f2c73c73e4f"
+    SEGWIT_HRP = "tbe"
+    BOLT11_HRP = SEGWIT_HRP
+    # Do not inherit a previously cached Bitcoin testnet server/checkpoint list.
+    _cached_default_servers = None
+    _cached_checkpoints = None
+    _cached_fallback_lnnodes = None
+
+    @classmethod
+    def cli_flag(cls) -> str:
+        return "testnet"
+
+
 class BitcoinTestnet4(BitcoinTestnet):
 
     NET_NAME = "testnet4"

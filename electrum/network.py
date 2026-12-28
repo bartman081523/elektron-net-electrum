@@ -731,6 +731,11 @@ class Network(Logger, NetworkRetryManager[ServerAddr]):
                 self.default_server = ServerAddr.from_str("localhost:1:s")
             else:
                 self.default_server = pick_random_server(allowed_protocols=self._allowed_protocols)
+                if self.default_server is None and constants.net is constants.ElektronTestnet:
+                    # No publicly validated testnet server is bundled. Permit the
+                    # user to enter an explicit server without crashing at startup.
+                    self.logger.warning('No Elektron testnet server configured; specify --server.')
+                    self.default_server = ServerAddr.from_str("localhost:1:s")
         assert isinstance(self.default_server, ServerAddr), f"invalid type for default_server: {self.default_server!r}"
 
     def _set_proxy(self, proxy: ProxySettings):

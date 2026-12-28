@@ -267,3 +267,40 @@ class TestHeaderChainResolution(ElectrumTestCase):
 if __name__ == "__main__":
     constants.BitcoinRegtest.set_as_network()
     unittest.main()
+
+
+class TestElektronTestnetConfig(ElectrumTestCase):
+
+    def test_chain_configuration_and_data_isolation(self):
+        chain = constants.ElektronTestnet
+        # Populate the parent cache first to detect inadvertent inheritance.
+        self.assertTrue(constants.BitcoinTestnet.DEFAULT_SERVERS)
+        self.assertTrue(constants.BitcoinTestnet.CHECKPOINTS)
+        self.assertEqual({}, chain.DEFAULT_SERVERS)
+        self.assertEqual([], chain.CHECKPOINTS)
+        self.assertEqual("tbe", chain.SEGWIT_HRP)
+        self.assertEqual("tbe", chain.BOLT11_HRP)
+        self.assertEqual("00000078233832d6ba39d7693ad96e9e6a8bc869a5f49cfaf4760f2c73c73e4f", chain.GENESIS)
+        self.assertEqual("elektron-testnet", chain.datadir_subdir())
+        self.assertEqual("testnet", chain.cli_flag())
+        self.assertEqual("bitcoin-testnet", constants.BitcoinTestnet.cli_flag())
+        self.assertEqual("tb", constants.BitcoinTestnet4.SEGWIT_HRP)
+        self.assertEqual("tb", constants.BitcoinSignet.SEGWIT_HRP)
+        config = SimpleConfig({"testnet": True, "electrum_path": self.electrum_path})
+        self.assertIs(chain, config.get_selected_chain())
+        config = SimpleConfig({"bitcoin-testnet": True, "electrum_path": self.electrum_path})
+        self.assertIs(constants.BitcoinTestnet, config.get_selected_chain())
+
+    def test_no_default_server_and_manual_server(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        from electrum.network import Network
+
+        fake = SimpleNamespace(config=SimpleNamespace(NETWORK_SERVER=None,
+            NETWORK_ONESERVER=False), logger=Mock(), _allowed_protocols={"s"})
+        with patch.object(constants, "net", constants.ElektronTestnet):
+            Network._set_default_server(fake)
+            self.assertEqual(ServerAddr.from_str("localhost:1:s"), fake.default_server)
+            fake.config.NETWORK_SERVER = "example.invalid:50002:s"
+            Network._set_default_server(fake)
+            self.assertEqual(ServerAddr.from_str("example.invalid:50002:s"), fake.default_server)
