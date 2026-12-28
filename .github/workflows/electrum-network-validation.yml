@@ -1,0 +1,66 @@
+name: Elektron testnet validation
+
+on:
+  push:
+    branches: [ci/electrum-network]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testnet-regression:
+    name: Python 3.12 testnet regression and wallet compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ELECTRUM_ECC_DONT_COMPILE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout validation head
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Check patch whitespace
+        run: git diff --check 733deeafce55ee7b566f48bb67fefce875a26c1f HEAD
+      - name: Build pinned libsecp256k1
+        # Same commit as the repository's contrib/make_libsecp256k1.sh.
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/secp256k1-src"
+          build="$RUNNER_TEMP/secp256k1-build"
+          git init "$src"
+          git -C "$src" fetch --depth=1 https://github.com/bitcoin-core/secp256k1.git 1a53f4961f337b4d166c25fce72ef0dc88806618
+          git -C "$src" checkout --detach FETCH_HEAD
+          test "$(git -C "$src" rev-parse HEAD)" = '1a53f4961f337b4d166c25fce72ef0dc88806618'
+          cmake -S "$src" -B "$build" \
+            -DSECP256K1_ENABLE_MODULE_RECOVERY=ON \
+            -DSECP256K1_BUILD_TESTS=OFF \
+            -DSECP256K1_BUILD_BENCHMARK=OFF \
+            -DSECP256K1_BUILD_EXHAUSTIVE_TESTS=OFF
+          cmake --build "$build" --parallel 2
+          echo "LD_LIBRARY_PATH=$build/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r contrib/requirements/requirements.txt \
+            -r contrib/requirements/requirements-ci.txt 'dnspython[dnssec]' cryptography pyaes pycryptodomex
+          python -m pip install 'flake8==7.3.0' 'flake8-bugbear==25.10.21'
+      - name: Required lint on changed Python modules
+        run: |
+          python -m flake8 --count \
+            --select='E9,E101,E129,E273,E274,E703,E71,E722,F5,F6,F7,F8,W191,W29,B,B909' \
+            --ignore='B007,B009,B010,B036,B042,F541,F841' \
+            --show-source --statistics \
+            electrum/constants.py electrum/fee_policy.py electrum/network.py \
+            tests/test_fee_policy.py tests/test_network.py
+      - name: Validate scoped regression suite
+        run: |
+          python -m pytest --strict-markers --strict-config -q \
+            tests/test_fee_policy.py tests/test_network.py tests/test_lnmsg.py \
+            tests/test_transaction.py tests/test_wallet.py tests/test_bitcoin.py \
+            tests/test_simple_config.py tests/test_commands.py tests/test_daemon.py
