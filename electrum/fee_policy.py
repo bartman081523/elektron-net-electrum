@@ -260,7 +260,12 @@ class FeePolicy(Logger):
             return self.value
         fee_per_kb = self.fee_per_kb(network)
         if fee_per_kb is None and self.use_dynamic_estimates:
-            if allow_fallback_to_static_rates:
+            if (constants.net is constants.ElektronTestnet
+                    and self.method == FeeMethod.ETA and network is not None
+                    and not network.fee_estimates.get_data()):
+                # Young testnet chains may not have any fee-estimation history.
+                fee_per_kb = FEERATE_DEFAULT_RELAY
+            elif allow_fallback_to_static_rates:
                 fee_per_kb = FEERATE_FALLBACK_STATIC_FEE
             else:
                 raise NoDynamicFeeEstimates()
